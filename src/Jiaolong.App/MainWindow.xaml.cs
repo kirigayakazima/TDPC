@@ -1539,6 +1539,11 @@ public partial class MainWindow : Window
         {
             _tray?.ShowToast("TDPC 已缩入系统托盘", "后台硬件保护与风扇看门狗持续运行中，点击托盘图标可重新呼出。");
         }
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(300);
+            App.TrimSelfWorkingSet();
+        });
     }
 
     private void ShowTrayContextMenu()

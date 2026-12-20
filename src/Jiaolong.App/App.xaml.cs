@@ -1,4 +1,8 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
 using Jiaolong.Core.Logging;
 
 namespace Jiaolong.App;
@@ -6,6 +10,27 @@ namespace Jiaolong.App;
 public partial class App : Application
 {
     private Mutex? _instance;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetProcessWorkingSetSizeEx(IntPtr process, nint minSize, nint maxSize, uint flags);
+
+    static App()
+    {
+        // Force software rendering before WPF initializes D3D9 so TDPC uses 0 MB GPU VRAM
+        RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+    }
+
+    public static void TrimSelfWorkingSet()
+    {
+        try
+        {
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
+            GC.WaitForPendingFinalizers();
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
+            SetProcessWorkingSetSizeEx(Process.GetCurrentProcess().Handle, -1, -1, 0);
+        }
+        catch { }
+    }
 
     protected override void OnStartup(StartupEventArgs e)
     {
