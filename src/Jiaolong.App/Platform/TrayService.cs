@@ -77,8 +77,17 @@ public sealed class TrayService : IDisposable
     [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(IntPtr hWnd);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint RegisterWindowMessageW(string lpString);
+
+    [DllImport("user32.dll")]
+    private static extern bool ChangeWindowMessageFilterEx(IntPtr hWnd, uint message, uint action, IntPtr pChangeFilterStruct);
+
+    private const uint MSGFLT_ALLOW = 1;
+
     private readonly IntPtr _hwnd;
     private readonly HwndSource _source;
+    private readonly uint _wmTaskbarCreated;
     private bool _added;
     private IntPtr _hIcon = IntPtr.Zero;
     private bool _ownIcon;
@@ -96,6 +105,11 @@ public sealed class TrayService : IDisposable
 
         _source = HwndSource.FromHwnd(_hwnd) ?? throw new InvalidOperationException("HwndSource not found");
         _source.AddHook(WndProc);
+        _wmTaskbarCreated = RegisterWindowMessageW("TaskbarCreated");
+        if (_wmTaskbarCreated != 0)
+        {
+            try { ChangeWindowMessageFilterEx(_hwnd, _wmTaskbarCreated, MSGFLT_ALLOW, IntPtr.Zero); } catch { }
+        }
 
         LoadIcon();
         AddTrayIcon();
@@ -249,6 +263,14 @@ public sealed class TrayService : IDisposable
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (_wmTaskbarCreated != 0 && msg == (int)_wmTaskbarCreated)
+        {
+            // explorer.exe restarted -> re-register tray icon automatically!
+            _added = false;
+            AddTrayIcon();
+            handled = true;
+            return IntPtr.Zero;
+        }
         if (msg == WM_TRAY)
         {
             int cmd = (int)(lParam.ToInt64() & 0xFFFF);
